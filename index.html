@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>触ってフルスクリーン・消える粒子カオス</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: black;
+    }
+    canvas {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+<canvas id="chaosCanvas"></canvas>
+<script>
+  const canvas = document.getElementById('chaosCanvas');
+  const ctx = canvas.getContext('2d');
+  let width, height;
+
+  function resize() {
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+  
+  canvas.addEventListener('pointerdown', () => {
+    if (!document.fullscreenElement) {
+      canvas.requestFullscreen().catch(console.error);
+    } else {
+      document.exitFullscreen();
+    }
+  });
+
+  let noiseSeed = Math.random() * 10000;
+  function noise(x, y) {
+    return Math.sin(x * 0.01 + noiseSeed) + Math.cos(y * 0.01 + noiseSeed);
+  }
+
+  function easeInOut(t) {
+    return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+  }
+
+  class Particle {
+    constructor() {
+      this.reset();
+    }
+
+    reset() {
+      this.x = Math.random() * width;
+      this.y = Math.random() * height;
+      this.radius = Math.random() * 1.5 + 0.5;
+      this.colorHue = Math.random() * 360;
+      this.lifespan = 400 + Math.random() * 400;
+      this.age = 0;
+    }
+
+    update(forceFactor, attractor) {
+      const angle = noise(this.x, this.y) * Math.PI * 2;
+      const baseSpeed = 0.4;
+
+      let dx = Math.cos(angle) * baseSpeed;
+      let dy = Math.sin(angle) * baseSpeed;
+
+      const dirX = attractor.cx - this.x;
+      const dirY = attractor.cy - this.y;
+      const dist = Math.hypot(dirX, dirY) || 1;
+      const power = forceFactor * attractor.strength;
+
+      dx += (dirX / dist) * power;
+      dy += (dirY / dist) * power;
+
+      this.x += dx;
+      this.y += dy;
+
+      this.age++;
+      if (this.age > this.lifespan || this.x < 0 || this.x > width || this.y < 0 || this.y > height) {
+        this.reset();
+      }
+    }
+
+    draw(ctx) {
+      const t = Math.min(this.age / this.lifespan, 1);
+      const alpha = easeInOut(t);
+
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+      ctx.fillStyle = `hsla(${this.colorHue}, 100%, 70%, ${alpha})`;
+      ctx.fill();
+    }
+  }
+
+  const particles = Array.from({ length: 450 }, () => new Particle());
+
+  let time = 0;
+  let cycle = {
+    cx: width / 2,
+    cy: height / 2,
+    strength: 1,
+    speed: 0.005,
+    nextChange: 0
+  };
+
+  function randomizeAttractor() {
+    cycle.cx = Math.random() * width;
+    cycle.cy = Math.random() * height;
+    cycle.strength = Math.random() * 1.5 + 0.3;
+    cycle.speed = 0.003 + Math.random() * 0.007;
+    cycle.nextChange = time + 800 + Math.random() * 600;
+  }
+
+  randomizeAttractor();
+
+  function draw() {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.07)';
+    ctx.fillRect(0, 0, width, height);
+
+    const forceFactor = Math.sin(time * cycle.speed);
+
+    if (time > cycle.nextChange) {
+      randomizeAttractor();
+    }
+
+    for (const p of particles) {
+      p.update(forceFactor, cycle);
+      p.draw(ctx);
+    }
+
+    time++;
+    requestAnimationFrame(draw);
+  }
+
+  draw();
+</script>
+</body>
+</html>
